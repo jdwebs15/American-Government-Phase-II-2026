@@ -62,6 +62,8 @@ if (typeof window !== 'undefined') (() => {
   const bank = window.GOV_QUESTIONS;
   const questions = new Map(bank.map(q => [q.id, q]));
   const review = config.mode === 'review';
+  const intro = config.mode === 'intro';
+  const introNeedsRedo = () => intro && state.totalAttempts > PhaseTicket.introLimit;
   const correctFeedbackMs = 4000;
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
@@ -106,7 +108,8 @@ if (typeof window !== 'undefined') (() => {
     if (id && !document.hidden) state.questionSeconds[id] = (state.questionSeconds[id] || 0) + elapsed;
   }
   function payload(resetRequested) {
-    const {student, run, score, index, status} = state;
+    const {student, run, score, index} = state;
+    const status = state.status === 'completed' && introNeedsRedo() ? 'retry_required' : state.status;
     const answers = Object.fromEntries(run.filter(item => item.last !== undefined).map(item => [item.id, item.last]));
     const mastered = Object.fromEntries(run.filter(item => item.mastered).map(item => [item.id, true]));
     return {
@@ -238,10 +241,14 @@ if (typeof window !== 'undefined') (() => {
     $('workspace').classList.toggle('hidden', state.status === 'completed');
     $('completion').classList.toggle('hidden', state.status !== 'completed');
     if (state.status === 'completed') {
-      const redo = bank.length === 40 && state.totalAttempts > 50;
+      const redo = introNeedsRedo();
+      $('submitBtn').hidden = redo;
       $('completionHeading').textContent = redo ? 'Assignment complete · redo required' : 'Completion ticket earned';
       $('ticketLabel').textContent = redo ? 'REDO REQUIRED' : 'COMPLETION TICKET';
-      $('studentTicket').innerHTML = `<strong class="ticket-name">${escape(state.student.name)}</strong><br><strong class="ticket-name">${state.totalAttempts} TOTAL ATTEMPTS</strong><br>Period ${escape(state.student.period)} · ${escape(config.title)}`;
+      $('studentTicket').innerHTML = PhaseTicket.render({
+        name: state.student.name, period: state.student.period, title: config.title,
+        attempts: state.totalAttempts, intro, started: state.firstStart, finished: state.lastEnd
+      });
       $('completionSummary').textContent = review ? `Perfect run 30/30 · ${state.runs} total runs` :
         `Mastery ${state.score}/${bank.length} · First-attempt score ${state.firstScore}/${bank.length}`;
       return;
@@ -338,7 +345,7 @@ if (typeof window !== 'undefined') (() => {
   $('practiceText').textContent = config.cs + ' · ' + config.title.split(' — ')[0];
   $('rulesList').innerHTML = review
     ? '<li>Choose one answer per question.</li><li>Earn 30/30 on any complete run.</li><li>Retakes reshuffle all questions and choices.</li>'
-    : '<li>Correct every question to finish.</li><li>Use the hint after a missed answer.</li>' + (bank.length === 40 ? '<li>51 or more attempts require a redo.</li>' : '');
+    : '<li>Correct every question to finish.</li><li>Use the hint after a missed answer.</li>' + (intro ? '<li>Finish in 45 attempts or fewer to earn a ticket.</li>' : '');
   $('accuracyStat').nextElementSibling.textContent = review ? 'Current run' : 'First-attempt score';
   $('startBtn').onclick = begin;
   $('loadBtn').onclick = load;
